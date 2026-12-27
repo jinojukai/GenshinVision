@@ -38,6 +38,8 @@ API endpoints:
 - `GET /memory` — returns the latest 20 observations and aggregate feedback counts.
 - `POST /learn` — searches the Vietnamese Genshin Impact community wiki and stores up to three short, attributed extracts in the local knowledge database.
 - `GET /knowledge?q=...` — searches locally saved online knowledge; omit `q` to list the latest 20 entries.
+- `POST /think` — retrieves relevant saved knowledge and observations, weights experience using helpful/not-helpful feedback, and stores each reasoning session.
+- `GET /brain` — reports local memory counts and recent reasoning sessions.
 
 Online learning is user-triggered from **Học kiến thức Genshin online** in the Android app. It requires Internet access and a running Termux Engine. The engine uses the wiki's read-only MediaWiki API, identifies the community source and article URL, and stores the fetch time. It does not silently upload screenshots or continuously crawl the web.
 
@@ -54,7 +56,7 @@ curl http://127.0.0.1:8765/memory
 The Android app permits cleartext traffic only to 127.0.0.1. The engine binds to loopback and is not exposed to the LAN or internet. The Flask development server is intended for local testing only.
 
 ## Learning and privacy
-Local memory records observation categories, helpful/not-helpful feedback, and short sourced knowledge extracts. Feedback and saved extracts are retrieval memory, not model-weight training or autonomous strategy discovery. OCR runs on-device; only recognized text is sent to the local Termux process when the feature is used. Screenshots are not uploaded. The SQLite database contains recognized text, so protect the phone and delete `memory.db` if you want to clear the local history. Android backup is disabled for this app.
+Local memory records observation categories, helpful/not-helpful feedback, and short sourced knowledge extracts. The **Hỏi bộ não GenshinVision** feature runs a local retrieval-based reasoning baseline: it ranks matching saved extracts and observations, considers feedback, and records each question. This is not a trained neural model, does not independently verify game mechanics, and should be treated as a research aid rather than authoritative gameplay advice. Feedback and saved extracts are retrieval memory, not model-weight training or autonomous strategy discovery. OCR runs on-device; only recognized text is sent to the local Termux process when the feature is used. Screenshots are not uploaded. The SQLite database contains recognized text, so protect the phone and delete `memory.db` if you want to clear the local history. Android backup is disabled for this app.
 
 ## Download APK
 
