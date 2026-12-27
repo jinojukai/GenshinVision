@@ -36,6 +36,10 @@ API endpoints:
 - `POST /observe` — saves an OCR category and recognized text.
 - `POST /feedback` — saves helpful/not-helpful feedback for an observation ID.
 - `GET /memory` — returns the latest 20 observations and aggregate feedback counts.
+- `POST /learn` — searches the Vietnamese Genshin Impact community wiki and stores up to three short, attributed extracts in the local knowledge database.
+- `GET /knowledge?q=...` — searches locally saved online knowledge; omit `q` to list the latest 20 entries.
+
+Online learning is user-triggered from **Học kiến thức Genshin online** in the Android app. It requires Internet access and a running Termux Engine. The engine uses the wiki's read-only MediaWiki API, identifies the community source and article URL, and stores the fetch time. It does not silently upload screenshots or continuously crawl the web.
 
 Example local checks from another Termux session:
 
@@ -50,7 +54,7 @@ curl http://127.0.0.1:8765/memory
 The Android app permits cleartext traffic only to 127.0.0.1. The engine binds to loopback and is not exposed to the LAN or internet. The Flask development server is intended for local testing only.
 
 ## Learning and privacy
-Local memory records observation categories and helpful/not-helpful feedback. This is bookkeeping, not model-weight training. OCR runs on-device; only recognized text is sent to the local Termux process when the feature is used. Screenshots are not uploaded. The SQLite database contains recognized text, so protect the phone and delete `memory.db` if you want to clear the local history. Android backup is disabled for this app.
+Local memory records observation categories, helpful/not-helpful feedback, and short sourced knowledge extracts. Feedback and saved extracts are retrieval memory, not model-weight training or autonomous strategy discovery. OCR runs on-device; only recognized text is sent to the local Termux process when the feature is used. Screenshots are not uploaded. The SQLite database contains recognized text, so protect the phone and delete `memory.db` if you want to clear the local history. Android backup is disabled for this app.
 
 ## Download APK
 
