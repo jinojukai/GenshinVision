@@ -65,11 +65,6 @@ class MainActivity : AppCompatActivity() {
                 statusText.text = "Đã gửi yêu cầu dừng quan sát."
             })
             addView(actionButton("Phân tích ảnh chụp") { imagePicker.launch("image/*") })
-            addView(actionButton("Mở cài đặt quyền hiển thị trên ứng dụng khác") {
-                if (android.os.Build.VERSION.SDK_INT >= 23) startActivity(Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")
-                ))
-            })
             addView(actionButton("Mở cài đặt Wi-Fi Android") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) })
             addView(actionButton("Mở cài đặt thông báo Android") {
                 startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
