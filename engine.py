@@ -203,7 +203,7 @@ def memory():
 
 
 def fetch_genshin_knowledge(query: str) -> list[dict[str, str]]:
-    """Fetch short, attributed extracts through the public Genshin Wiki API."""
+    """Fetch up to three short, attributed extracts using two bounded API calls."""
     import json
     import urllib.parse
     import urllib.request
@@ -214,43 +214,44 @@ def fetch_genshin_knowledge(query: str) -> list[dict[str, str]]:
         url = endpoint + "?" + urllib.parse.urlencode(params)
         req = urllib.request.Request(
             url,
-            headers={"User-Agent": "GenshinVision/0.4 (personal learning companion; read-only)"},
+            headers={"User-Agent": "GenshinVision/0.5 (personal read-only learning companion)"},
         )
-        with urllib.request.urlopen(req, timeout=12) as response:
-            data = response.read(1_500_000)
+        with urllib.request.urlopen(req, timeout=10) as response:
+            data = response.read(1_000_000)
         return json.loads(data.decode("utf-8"))
 
     search_data = api({
         "action": "query", "list": "search", "srsearch": query,
-        "srlimit": "3", "format": "json", "utf8": "1",
+        "srlimit": "3", "format": "json", "formatversion": "2", "utf8": "1",
     })
     hits = search_data.get("query", {}).get("search", [])
+    titles = [str(hit.get("title", "")).strip() for hit in hits]
+    titles = [title for title in titles if title]
+    if not titles:
+        return []
+
+    page_data = api({
+        "action": "query", "prop": "extracts|info",
+        "explaintext": "1", "exintro": "1", "exchars": "1600",
+        "inprop": "url", "titles": "|".join(titles),
+        "format": "json", "formatversion": "2", "utf8": "1",
+    })
+    pages = page_data.get("query", {}).get("pages", [])
     saved: list[dict[str, str]] = []
-    for hit in hits:
-        title = str(hit.get("title", "")).strip()
-        if not title:
-            continue
-        page_data = api({
-            "action": "query", "prop": "extracts", "explaintext": "1",
-            "exchars": "1800", "titles": title, "format": "json", "utf8": "1",
-        })
-        pages = page_data.get("query", {}).get("pages", {})
-        page = next(iter(pages.values()), {})
+    for page in pages:
+        title = str(page.get("title", "")).strip()
         extract = str(page.get("extract", "")).strip()
-        page_title = str(page.get("title", title))
-        if not extract:
+        source_url = str(page.get("fullurl", "")).strip()
+        if not title or not extract or not source_url.startswith("https://"):
             continue
-        source_url = "https://genshin-impact.fandom.com/vi/wiki/" + urllib.parse.quote(
-            page_title.replace(" ", "_"), safe="()_'"
-        )
         saved.append({
-            "title": page_title, "extract": extract[:1800],
+            "title": title,
+            "extract": extract[:1600],
             "source_url": source_url,
             "source_name": "Genshin Impact Wiki (cộng đồng)",
             "fetched_at": utc_now(),
         })
     return saved
-
 
 @app.post("/learn")
 def learn_online():
@@ -347,22 +348,30 @@ def think():
         evidence = []
         for row in knowledge_rows:
             text_value = f"{row['title']} {row['extract']}"
-            overlap = len(terms & tokenize(text_value))
+            candidate_terms = tokenize(text_value)
+            overlap = len(terms & candidate_terms)
             if overlap:
+                coverage = overlap / max(len(terms), 1)
+                precision = overlap / max(len(candidate_terms), 1)
+                title_bonus = 0.15 if (terms & tokenize(row["title"])) else 0.0
+                score = (0.7 * coverage + 0.3 * precision + title_bonus)
                 evidence.append({
                     "kind": "knowledge", "title": row["title"],
                     "excerpt": row["extract"][:700], "source": row["source_name"],
-                    "url": row["source_url"], "score": overlap / max(len(terms), 1)
+                    "url": row["source_url"], "score": round(min(score, 1.0), 4)
                 })
         for row in observation_rows:
             text_value = f"{row['category']} {row['content']}"
-            overlap = len(terms & tokenize(text_value))
+            candidate_terms = tokenize(text_value)
+            overlap = len(terms & candidate_terms)
             if overlap:
-                quality = 1.0 + min(row["good"], 3) * 0.15 - min(row["bad"], 3) * 0.15
+                coverage = overlap / max(len(terms), 1)
+                precision = overlap / max(len(candidate_terms), 1)
+                quality = 1.0 + min(row["good"], 3) * 0.10 - min(row["bad"], 3) * 0.15
                 evidence.append({
                     "kind": "experience", "title": row["category"],
                     "excerpt": row["content"][:500],
-                    "score": max(0.0, overlap / max(len(terms), 1) * quality),
+                    "score": round(max(0.0, (0.7 * coverage + 0.3 * precision) * quality), 4),
                     "feedback": {"helpful": row["good"], "not_helpful": row["bad"]}
                 })
 
