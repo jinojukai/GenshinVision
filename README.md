@@ -13,6 +13,7 @@ Android companion prototype. Screen observation uses Android MediaProjection, OC
 The current Android manifest declares only:
 - `INTERNET` for the loopback Termux connection.
 - `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PROJECTION` for the user-started screen observation service.
+- `POST_NOTIFICATIONS` for the foreground-service notification on Android 13 and newer.
 
 The app does not declare an Accessibility service, overlay permission, contacts, SMS, location, camera, microphone, or broad storage permission. MediaProjection still requires the Android system consent prompt. The app does not automate taps, gestures, typing, or gameplay.
 
