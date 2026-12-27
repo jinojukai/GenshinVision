@@ -59,6 +59,17 @@ object LocalAiClient {
         }
     }
 
+
+    fun learnOnline(query: String, callback: (Result<String>) -> Unit) {
+        executor.execute {
+            val result = runCatching {
+                val body = JSONObject().put("query", query.take(120)).toString()
+                request("/learn", "POST", body)
+            }
+            callback(result)
+        }
+    }
+
     private fun request(path: String, method: String, body: String?): String {
         val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
