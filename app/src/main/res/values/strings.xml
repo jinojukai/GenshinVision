@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">GenshinVision</string>
+    <string name="accessibility_service_description">Dịch vụ giới hạn, chỉ nhận biết khi Cài đặt Android hoặc GenshinVision đang mở. Không đọc nội dung, không bấm, không nhập liệu.</string>
+</resources>
