@@ -38,11 +38,6 @@ class ScreenObserverService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopCapture()
-            stopSelf()
-            return START_NOT_STICKY
-        }
         // Ignore duplicate start requests while a capture session is already active.
         if (projection != null || virtualDisplay != null) return START_NOT_STICKY
 
@@ -68,7 +63,6 @@ class ScreenObserverService : Service() {
 
     private fun beginCapture(resultCode: Int, data: Intent) {
         try {
-            check(projection == null && virtualDisplay == null) { "Capture session already active" }
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val activeProjection = manager.getMediaProjection(resultCode, data)
             projection = activeProjection
@@ -177,7 +171,6 @@ class ScreenObserverService : Service() {
     companion object {
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_RESULT_DATA = "capture_result_data"
-        const val ACTION_STOP = "com.example.genshinvision.STOP_CAPTURE"
         private const val CHANNEL_ID = "genshinvision_capture"
         private const val NOTIFICATION_ID = 4102
         private const val Q_API = 29
