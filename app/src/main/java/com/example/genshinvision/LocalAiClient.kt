@@ -29,9 +29,6 @@ object LocalAiClient {
                     .toString()
                 val response = request("/observe", "POST", body)
                 val observationId = JSONObject(response).optInt("id", -1)
-                if (observationId > 0) {
-                    LearningStore(context).saveLastObservationId(observationId)
-                }
                 response
             }
             callback?.invoke(result)
@@ -39,15 +36,14 @@ object LocalAiClient {
     }
 
     fun feedback(
-        context: Context,
+        observationId: Int,
         helpful: Boolean,
         callback: (Result<String>) -> Unit
     ) {
         executor.execute {
             val result = runCatching {
-                val observationId = LearningStore(context).lastObservationId()
                 check(observationId > 0) {
-                    "Chưa có quan sát nào từ Termux để gắn phản hồi. Hãy quan sát màn hình trước."
+                    "Chưa có quan sát hợp lệ để gắn phản hồi. Hãy quan sát màn hình trước."
                 }
                 val body = JSONObject()
                     .put("observation_id", observationId)
@@ -76,7 +72,7 @@ object LocalAiClient {
         executor.execute {
             val result = runCatching {
                 val body = JSONObject().put("query", query.take(120)).toString()
-                request("/learn", "POST", body, readTimeoutMs = 20000)
+                request("/learn", "POST", body, readTimeoutMs = 30000)
             }
             callback(result)
         }
