@@ -60,6 +60,18 @@ object LocalAiClient {
     }
 
 
+    fun think(question: String, callback: (Result<String>) -> Unit) {
+        executor.execute {
+            val result = runCatching {
+                val body = JSONObject().put("question", question.take(500)).toString()
+                val response = request("/think", "POST", body)
+                val json = JSONObject(response)
+                json.optString("answer", response)
+            }
+            callback(result)
+        }
+    }
+
     fun learnOnline(query: String, callback: (Result<String>) -> Unit) {
         executor.execute {
             val result = runCatching {
