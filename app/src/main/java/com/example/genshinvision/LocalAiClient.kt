@@ -1,0 +1,54 @@
+package com.example.genshinvision
+
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
+
+/** Sends OCR text only to the Termux Flask service on this same phone. */
+object LocalAiClient {
+    private const val BASE_URL = "http://127.0.0.1:8765"
+    private val executor = Executors.newSingleThreadExecutor()
+
+    fun checkHealth(callback: (Result<String>) -> Unit) {
+        executor.execute { callback(runCatching { request("/health", "GET", null) }) }
+    }
+
+    fun observe(category: String, content: String, callback: ((Result<String>) -> Unit)? = null) {
+        executor.execute {
+            val result = runCatching {
+                val body = JSONObject()
+                    .put("category", category.take(80))
+                    .put("content", content.take(3000))
+                    .toString()
+                request("/observe", "POST", body)
+            }
+            callback?.invoke(result)
+        }
+    }
+
+    private fun request(path: String, method: String, body: String?): String {
+        val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 2500
+            readTimeout = 2500
+            setRequestProperty("Accept", "application/json")
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        try {
+            if (body != null) {
+                connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            }
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val response = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (code !in 200..299) error("Termux API HTTP $code: $response")
+            return response
+        } finally {
+            connection.disconnect()
+        }
+    }
+}

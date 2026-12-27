@@ -40,7 +40,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val title = TextView(this).apply { text = "GenshinVision · Local AI"; textSize = 24f }
         statusText = TextView(this).apply {
-            text = "AI xử lý trên thiết bị. Bạn chủ động bật/tắt quan sát."
+            text = "AI xử lý trên thiết bị. Bật Termux Engine trước khi kết nối."
             textSize = 15f; setPadding(0, 8, 0, 12)
         }
         resultText = TextView(this).apply { textSize = 15f; setTextIsSelectable(true); setPadding(0, 12, 0, 12) }
@@ -48,6 +48,17 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 28, 24, 24)
             addView(title); addView(statusText)
+            addView(actionButton("Kiểm tra kết nối Termux AI") {
+                statusText.text = "Đang kiểm tra Termux..."
+                LocalAiClient.checkHealth { response ->
+                    runOnUiThread {
+                        statusText.text = response.fold(
+                            onSuccess = { "Đã kết nối Termux AI: $it" },
+                            onFailure = { "Chưa kết nối. Hãy chạy python engine.py trong Termux. Chi tiết: ${it.message}" }
+                        )
+                    }
+                }
+            })
             addView(actionButton("Bắt đầu quan sát màn hình") { requestScreenCapture() })
             addView(actionButton("Dừng quan sát") {
                 stopService(Intent(this@MainActivity, ScreenObserverService::class.java))
@@ -97,6 +108,16 @@ class MainActivity : AppCompatActivity() {
                     val analysis = GameplayAnalyzer.analyze(visionText.text)
                     LearningStore(this).recordObservation(analysis.category)
                     resultText.text = analysis.message + "\n\nVĂN BẢN NHẬN DIỆN\n" + visionText.text
+                    if (visionText.text.isNotBlank()) {
+                        LocalAiClient.observe(analysis.category, visionText.text) { response ->
+                            runOnUiThread {
+                                statusText.text = response.fold(
+                                    onSuccess = { "Đã gửi OCR đến Termux: $it" },
+                                    onFailure = { "Termux chưa kết nối: ${it.message}" }
+                                )
+                            }
+                        }
+                    }
                 }
                 .addOnFailureListener { error -> resultText.text = error.localizedMessage ?: "Không thể phân tích ảnh." }
         } catch (error: Exception) {

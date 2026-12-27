@@ -24,19 +24,16 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
-/**
- * Read-only screen observer. It never injects touches or controls other apps.
- * Android displays its own screen-sharing consent UI before this service starts.
- */
+/** Read-only screen observer. It never injects touches or controls other apps. */
 class ScreenObserverService : Service() {
     private var projection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
     private var imageReader: ImageReader? = null
     private var worker: HandlerThread? = null
     private var lastFrameAt = 0L
-    private val recognizer by lazy {
-        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-    }
+    private var lastSentText = ""
+    private var lastSentAt = 0L
+    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -46,7 +43,6 @@ class ScreenObserverService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -54,23 +50,15 @@ class ScreenObserverService : Service() {
             @Suppress("DEPRECATION")
             intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         }
-
         if (resultCode == 0 || resultData == null) {
             stopSelf()
             return START_NOT_STICKY
         }
-
         createNotificationChannel()
         val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >=  Q_API) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        if (Build.VERSION.SDK_INT >= Q_API) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+        } else startForeground(NOTIFICATION_ID, notification)
         beginCapture(resultCode, resultData)
         return START_NOT_STICKY
     }
@@ -82,7 +70,6 @@ class ScreenObserverService : Service() {
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
-
             worker = HandlerThread("GenshinVisionObserver").also { it.start() }
             val handler = Handler(worker!!.looper)
             imageReader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2)
@@ -95,30 +82,28 @@ class ScreenObserverService : Service() {
                 val frame = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
                 lastFrameAt = now
                 try {
-                    val input = InputImage.fromMediaImage(frame, 0)
-                    recognizer.process(input)
+                    recognizer.process(InputImage.fromMediaImage(frame, 0))
                         .addOnSuccessListener { result ->
                             val analysis = GameplayAnalyzer.analyze(result.text)
                             LearningStore(this).recordObservation(analysis.category)
                             LearningStore(this).saveLastObservation(analysis.message)
+                            val text = result.text.trim()
+                            val sentAt = System.currentTimeMillis()
+                            if (text.isNotBlank() && text != lastSentText && sentAt - lastSentAt >= 8000L) {
+                                lastSentText = text
+                                lastSentAt = sentAt
+                                LocalAiClient.observe(analysis.category, text)
+                            }
                         }
                         .addOnCompleteListener { frame.close() }
                 } catch (_: Exception) {
                     frame.close()
                 }
             }, handler)
-
             virtualDisplay = projection?.createVirtualDisplay(
-                "GenshinVisionCapture",
-                metrics.widthPixels,
-                metrics.heightPixels,
-                metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                imageReader?.surface,
-                null,
-                handler
+                "GenshinVisionCapture", metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader?.surface, null, handler
             )
-
             projection?.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
                     stopCapture()
@@ -147,10 +132,7 @@ class ScreenObserverService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(
-                CHANNEL_ID, "GenshinVision screen observer",
-                NotificationManager.IMPORTANCE_LOW
-            )
+            val channel = NotificationChannel(CHANNEL_ID, "GenshinVision screen observer", NotificationManager.IMPORTANCE_LOW)
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
@@ -158,7 +140,7 @@ class ScreenObserverService : Service() {
     private fun buildNotification(): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("GenshinVision đang quan sát")
-            .setContentText("Chỉ phân tích hình ảnh trên thiết bị. Chạm Dừng trong ứng dụng để kết thúc.")
+            .setContentText("OCR được xử lý trên máy; chạm Dừng trong ứng dụng để kết thúc.")
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setOngoing(true)
             .build()
