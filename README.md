@@ -49,6 +49,16 @@ No Accessibility automation is used in Genshin Impact. The overlay-permission sh
 ## Learning and privacy
 Local memory records observation categories and helpful/not-helpful feedback. This is bookkeeping, not model-weight training. OCR runs on-device; only recognized text is sent to the local Termux process. Screenshots are not uploaded. The SQLite database contains recognized text, so protect the phone and delete `memory.db` if you want to clear the local history.
 
+## Download APK
+
+- Latest APK: https://github.com/jinojukai/GenshinVision/releases/latest/download/app-debug.apk
+- All builds: https://github.com/jinojukai/GenshinVision/releases
+- Vietnamese download page source: [docs/index.html](docs/index.html)
+
+GitHub Actions now publishes the debug APK as a GitHub Release after a successful build. To publish the static download page with GitHub Pages, open **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/docs**, then save. The page will be available at https://jinojukai.github.io/GenshinVision/ after Pages is enabled.
+
+These are debug/testing builds, not stable production releases. Do not disable Android security protections to install them.
+
 ## Build
 Use Android Studio, JDK 17, and Android SDK 35. Open the project, sync Gradle, and run the `assembleDebug` Gradle task. The debug APK is written under `app/build/outputs/apk/debug/`.
 
