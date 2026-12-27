@@ -4,6 +4,11 @@ import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
 import android.os.Bundle
+import android.os.Build
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
@@ -76,8 +81,17 @@ class MainActivity : AppCompatActivity() {
             addView(resultText)
         }
         setContentView(ScrollView(this).apply { addView(content) })
+        requestNotificationPermissionIfNeeded()
         val last = LearningStore(this).lastObservation()
         if (last.isNotBlank()) resultText.text = "Lần quan sát gần nhất:\n$last"
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4103)
+        }
     }
 
     private fun sendFeedback(helpful: Boolean) {
