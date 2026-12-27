@@ -1,14 +1,12 @@
 package com.example.genshinvision
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
-import android.os.Bundle
 import android.os.Build
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
+import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
@@ -16,6 +14,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -46,13 +45,19 @@ class MainActivity : AppCompatActivity() {
         val title = TextView(this).apply { text = "GenshinVision · Local AI"; textSize = 24f }
         statusText = TextView(this).apply {
             text = "AI xử lý trên thiết bị. Bật Termux Engine trước khi kết nối."
-            textSize = 15f; setPadding(0, 8, 0, 12)
+            textSize = 15f
+            setPadding(0, 8, 0, 12)
         }
-        resultText = TextView(this).apply { textSize = 15f; setTextIsSelectable(true); setPadding(0, 12, 0, 12) }
+        resultText = TextView(this).apply {
+            textSize = 15f
+            setTextIsSelectable(true)
+            setPadding(0, 12, 0, 12)
+        }
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 28, 24, 24)
-            addView(title); addView(statusText)
+            addView(title)
+            addView(statusText)
             addView(actionButton("Kiểm tra kết nối Termux AI") {
                 statusText.text = "Đang kiểm tra Termux..."
                 LocalAiClient.checkHealth { response ->
@@ -70,7 +75,9 @@ class MainActivity : AppCompatActivity() {
                 statusText.text = "Đã gửi yêu cầu dừng quan sát."
             })
             addView(actionButton("Phân tích ảnh chụp") { imagePicker.launch("image/*") })
-            addView(actionButton("Mở cài đặt Wi-Fi Android") { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) })
+            addView(actionButton("Mở cài đặt Wi-Fi Android") {
+                startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
+            })
             addView(actionButton("Mở cài đặt thông báo Android") {
                 startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                     putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
@@ -82,15 +89,20 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(ScrollView(this).apply { addView(content) })
         requestNotificationPermissionIfNeeded()
-        val last = LearningStore(this).lastObservation()
-        if (last.isNotBlank()) resultText.text = "Lần quan sát gần nhất:\n$last"
+        LearningStore(this).lastObservation().takeIf { it.isNotBlank() }?.let {
+            resultText.text = "Lần quan sát gần nhất:\n$it"
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4103)
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                REQUEST_NOTIFICATION_PERMISSION
+            )
         }
     }
 
@@ -109,7 +121,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
-        Button(this).apply { text = label; setOnClickListener { action() } }
+        Button(this).apply {
+            text = label
+            setOnClickListener { action() }
+        }
 
     private fun requestScreenCapture() {
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
@@ -135,11 +150,20 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
-                .addOnFailureListener { error -> resultText.text = error.localizedMessage ?: "Không thể phân tích ảnh." }
+                .addOnFailureListener { error ->
+                    resultText.text = error.localizedMessage ?: "Không thể phân tích ảnh."
+                }
         } catch (error: Exception) {
             resultText.text = error.localizedMessage ?: "Không mở được ảnh."
         }
     }
 
-    override fun onDestroy() { recognizer.close(); super.onDestroy() }
+    override fun onDestroy() {
+        recognizer.close()
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val REQUEST_NOTIFICATION_PERMISSION = 4103
+    }
 }
