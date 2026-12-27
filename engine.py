@@ -69,6 +69,15 @@ def init_db() -> None:
                 fetched_at TEXT NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_knowledge_title ON knowledge(title);
+            CREATE TABLE IF NOT EXISTS brain_sessions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                question TEXT NOT NULL,
+                answer TEXT NOT NULL,
+                evidence_count INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_brain_sessions_created
+                ON brain_sessions(created_at DESC);
             """
         )
 
@@ -296,6 +305,113 @@ def knowledge():
     except sqlite3.Error:
         app.logger.exception("Could not read knowledge store")
         return jsonify(error="knowledge database read failed"), 500
+
+
+
+def tokenize(text: str) -> set[str]:
+    import re
+    return {
+        token for token in re.findall(r"[a-zA-ZÀ-ỹ0-9]{2,}", text.lower())
+        if token not in {"của", "cho", "trong", "được", "với", "the", "and", "from"}
+    }
+
+
+@app.post("/think")
+def think():
+    """Small retrieval-and-reasoning core; it does not claim to train a model."""
+    payload: dict[str, Any] = request.get_json(silent=True) or {}
+    question = payload.get("question")
+    if not isinstance(question, str):
+        return jsonify(error="question must be a string"), 400
+    question = question.strip()[:500]
+    if len(question) < 3:
+        return jsonify(error="question must contain at least 3 characters"), 400
+
+    terms = tokenize(question)
+    if not terms:
+        return jsonify(error="Không nhận diện được từ khóa trong câu hỏi."), 400
+
+    try:
+        with connect_db() as conn:
+            knowledge_rows = conn.execute(
+                "SELECT title, extract, source_url, source_name FROM knowledge ORDER BY fetched_at DESC LIMIT 300"
+            ).fetchall()
+            observation_rows = conn.execute(
+                """SELECT o.id, o.category, o.content,
+                          COALESCE(SUM(CASE WHEN f.helpful=1 THEN 1 ELSE 0 END),0) AS good,
+                          COALESCE(SUM(CASE WHEN f.helpful=0 THEN 1 ELSE 0 END),0) AS bad
+                   FROM observations o LEFT JOIN feedback f ON f.observation_id=o.id
+                   GROUP BY o.id ORDER BY o.id DESC LIMIT 200"""
+            ).fetchall()
+
+        evidence = []
+        for row in knowledge_rows:
+            text_value = f"{row['title']} {row['extract']}"
+            overlap = len(terms & tokenize(text_value))
+            if overlap:
+                evidence.append({
+                    "kind": "knowledge", "title": row["title"],
+                    "excerpt": row["extract"][:700], "source": row["source_name"],
+                    "url": row["source_url"], "score": overlap / max(len(terms), 1)
+                })
+        for row in observation_rows:
+            text_value = f"{row['category']} {row['content']}"
+            overlap = len(terms & tokenize(text_value))
+            if overlap:
+                quality = 1.0 + min(row["good"], 3) * 0.15 - min(row["bad"], 3) * 0.15
+                evidence.append({
+                    "kind": "experience", "title": row["category"],
+                    "excerpt": row["content"][:500],
+                    "score": max(0.0, overlap / max(len(terms), 1) * quality),
+                    "feedback": {"helpful": row["good"], "not_helpful": row["bad"]}
+                })
+
+        evidence.sort(key=lambda item: item["score"], reverse=True)
+        selected = evidence[:5]
+        if selected:
+            lines = [
+                "Mình tìm thấy một số dữ liệu liên quan trong bộ nhớ:",
+                *[f"- {item['title']}: {item['excerpt'][:260]}" for item in selected],
+                "Đây là kết quả đối chiếu từ khóa, chưa phải kết luận của mô hình AI đã huấn luyện.",
+                "Hãy kiểm tra nguồn và tình huống thực tế trước khi làm theo."
+            ]
+        else:
+            lines = [
+                "Bộ nhớ hiện chưa có dữ liệu đủ liên quan để trả lời chắc chắn.",
+                "Hãy dùng chức năng Học kiến thức Genshin online với chủ đề cụ thể, rồi hỏi lại."
+            ]
+        answer = "\n".join(lines)
+        with connect_db() as conn:
+            conn.execute(
+                "INSERT INTO brain_sessions(question, answer, evidence_count, created_at) VALUES (?, ?, ?, ?)",
+                (question, answer, len(selected), utc_now())
+            )
+        return jsonify(question=question, answer=answer, evidence=selected,
+                       evidence_count=len(selected), engine="GenshinVision Retrieval Brain",
+                       model_trained=False), 200
+    except sqlite3.Error:
+        app.logger.exception("Brain retrieval failed")
+        return jsonify(error="Không đọc được bộ nhớ AI."), 500
+
+
+@app.get("/brain")
+def brain_status():
+    try:
+        with connect_db() as conn:
+            counts = {
+                "observations": conn.execute("SELECT COUNT(*) FROM observations").fetchone()[0],
+                "knowledge": conn.execute("SELECT COUNT(*) FROM knowledge").fetchone()[0],
+                "feedback": conn.execute("SELECT COUNT(*) FROM feedback").fetchone()[0],
+                "reasoning_sessions": conn.execute("SELECT COUNT(*) FROM brain_sessions").fetchone()[0],
+            }
+            recent = conn.execute(
+                "SELECT question, evidence_count, created_at FROM brain_sessions ORDER BY id DESC LIMIT 5"
+            ).fetchall()
+        return jsonify(name="GenshinVision Retrieval Brain", memory=counts,
+                       recent=[dict(row) for row in recent], model_trained=False)
+    except sqlite3.Error:
+        app.logger.exception("Brain status failed")
+        return jsonify(error="Không đọc được trạng thái bộ não."), 500
 
 
 @app.errorhandler(413)
