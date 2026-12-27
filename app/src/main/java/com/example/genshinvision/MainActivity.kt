@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
             })
             addView(actionButton("Phân tích ảnh chụp") { imagePicker.launch("image/*") })
             addView(actionButton("Học kiến thức Genshin online") { showOnlineLearningDialog() })
+            addView(actionButton("Hỏi bộ não GenshinVision") { showBrainDialog() })
             addView(actionButton("Mở cài đặt Wi-Fi Android") {
                 startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
             })
@@ -98,6 +99,43 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+
+    private fun showBrainDialog() {
+        val questionInput = EditText(this).apply {
+            hint = "Ví dụ: Tôi nên tìm hiểu gì về phản ứng Sum Suê?"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            minLines = 2
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Bộ não GenshinVision")
+            .setMessage("Bộ não sẽ tìm dữ liệu liên quan trong kiến thức online và trải nghiệm đã lưu trên Termux.")
+            .setView(questionInput)
+            .setNegativeButton("Đóng", null)
+            .setPositiveButton("Suy luận") { _, _ ->
+                val question = questionInput.text.toString().trim()
+                if (question.length < 3) {
+                    statusText.text = "Hãy nhập câu hỏi dài ít nhất 3 ký tự."
+                } else {
+                    statusText.text = "Bộ não đang tìm trong trí nhớ..."
+                    LocalAiClient.think(question) { response ->
+                        runOnUiThread {
+                            response.fold(
+                                onSuccess = {
+                                    statusText.text = "Đã hoàn tất đối chiếu trí nhớ."
+                                    resultText.text = it
+                                },
+                                onFailure = {
+                                    statusText.text = "Chưa kết nối được bộ não: ${it.message}"
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            .show()
+    }
 
     private fun showOnlineLearningDialog() {
         val queryInput = EditText(this).apply {
