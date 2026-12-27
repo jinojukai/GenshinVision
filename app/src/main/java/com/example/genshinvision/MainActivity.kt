@@ -26,6 +26,7 @@ import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var resultText: TextView
+    private var activeObservationId: Int = -1
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
     private val imagePicker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -187,7 +188,7 @@ class MainActivity : AppCompatActivity() {
     private fun sendFeedback(helpful: Boolean) {
         LearningStore(this).recordFeedback(helpful)
         statusText.text = "Đang gửi phản hồi đến Termux..."
-        LocalAiClient.feedback(this, helpful) { response ->
+        LocalAiClient.feedback(activeObservationId, helpful) { response ->
             runOnUiThread {
                 statusText.text = response.fold(
                     onSuccess = { "Đã gửi phản hồi đến Termux: $it" },
@@ -220,9 +221,18 @@ class MainActivity : AppCompatActivity() {
                     if (visionText.text.isNotBlank()) {
                         LocalAiClient.observe(this, analysis.category, visionText.text) { response ->
                             runOnUiThread {
-                                statusText.text = response.fold(
-                                    onSuccess = { "Đã gửi OCR đến Termux: $it" },
-                                    onFailure = { "Termux chưa kết nối: ${it.message}" }
+                                response.fold(
+                                    onSuccess = { body ->
+                                        activeObservationId = runCatching {
+                                            org.json.JSONObject(body).optInt("id", -1)
+                                        }.getOrDefault(-1)
+                                        statusText.text = if (activeObservationId > 0) {
+                                            "Đã gửi OCR đến Termux · Mã quan sát #$activeObservationId"
+                                        } else {
+                                            "Termux đã nhận OCR nhưng không trả mã quan sát."
+                                        }
+                                    },
+                                    onFailure = { statusText.text = "Termux chưa kết nối: ${it.message}" }
                                 )
                             }
                         }
