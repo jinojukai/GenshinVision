@@ -95,6 +95,7 @@ class MainActivity : AppCompatActivity() {
         }
         setContentView(ScrollView(this).apply { addView(content) })
         requestNotificationPermissionIfNeeded()
+        activeObservationId = LearningStore(this).lastObservationId()
         LearningStore(this).lastObservation().takeIf { it.isNotBlank() }?.let {
             resultText.text = "Lần quan sát gần nhất:\n$it"
         }
@@ -188,7 +189,10 @@ class MainActivity : AppCompatActivity() {
     private fun sendFeedback(helpful: Boolean) {
         LearningStore(this).recordFeedback(helpful)
         statusText.text = "Đang gửi phản hồi đến Termux..."
-        LocalAiClient.feedback(activeObservationId, helpful) { response ->
+        val observationId = activeObservationId.takeIf { it > 0 }
+            ?: LearningStore(this).lastObservationId()
+        activeObservationId = observationId
+        LocalAiClient.feedback(observationId, helpful) { response ->
             runOnUiThread {
                 statusText.text = response.fold(
                     onSuccess = { "Đã gửi phản hồi đến Termux: $it" },
