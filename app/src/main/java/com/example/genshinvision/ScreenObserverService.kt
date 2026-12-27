@@ -43,6 +43,9 @@ class ScreenObserverService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Ignore duplicate start requests while a capture session is already active.
+        if (projection != null || virtualDisplay != null) return START_NOT_STICKY
+
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, 0) ?: 0
         val resultData = if (Build.VERSION.SDK_INT >= 33) {
             intent?.getParcelableExtra(EXTRA_RESULT_DATA, Intent::class.java)
@@ -65,6 +68,7 @@ class ScreenObserverService : Service() {
 
     private fun beginCapture(resultCode: Int, data: Intent) {
         try {
+            check(projection == null && virtualDisplay == null) { "Capture session already active" }
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val activeProjection = manager.getMediaProjection(resultCode, data)
             projection = activeProjection
