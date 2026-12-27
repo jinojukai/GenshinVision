@@ -60,6 +60,15 @@ def init_db() -> None:
                 ON observations(created_at DESC);
             CREATE INDEX IF NOT EXISTS idx_feedback_observation
                 ON feedback(observation_id);
+            CREATE TABLE IF NOT EXISTS knowledge (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                extract TEXT NOT NULL,
+                source_url TEXT NOT NULL UNIQUE,
+                source_name TEXT NOT NULL,
+                fetched_at TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_knowledge_title ON knowledge(title);
             """
         )
 
@@ -181,6 +190,112 @@ def memory():
     except sqlite3.Error:
         app.logger.exception("Could not read local memory")
         return jsonify(error="database read failed"), 500
+
+
+
+def fetch_genshin_knowledge(query: str) -> list[dict[str, str]]:
+    """Fetch short, attributed extracts through the public Genshin Wiki API."""
+    import json
+    import urllib.parse
+    import urllib.request
+
+    endpoint = "https://genshin-impact.fandom.com/vi/api.php"
+
+    def api(params: dict[str, str]) -> dict[str, Any]:
+        url = endpoint + "?" + urllib.parse.urlencode(params)
+        req = urllib.request.Request(
+            url,
+            headers={"User-Agent": "GenshinVision/0.4 (personal learning companion; read-only)"},
+        )
+        with urllib.request.urlopen(req, timeout=12) as response:
+            data = response.read(1_500_000)
+        return json.loads(data.decode("utf-8"))
+
+    search_data = api({
+        "action": "query", "list": "search", "srsearch": query,
+        "srlimit": "3", "format": "json", "utf8": "1",
+    })
+    hits = search_data.get("query", {}).get("search", [])
+    saved: list[dict[str, str]] = []
+    for hit in hits:
+        title = str(hit.get("title", "")).strip()
+        if not title:
+            continue
+        page_data = api({
+            "action": "query", "prop": "extracts", "explaintext": "1",
+            "exchars": "1800", "titles": title, "format": "json", "utf8": "1",
+        })
+        pages = page_data.get("query", {}).get("pages", {})
+        page = next(iter(pages.values()), {})
+        extract = str(page.get("extract", "")).strip()
+        page_title = str(page.get("title", title))
+        if not extract:
+            continue
+        source_url = "https://genshin-impact.fandom.com/vi/wiki/" + urllib.parse.quote(
+            page_title.replace(" ", "_"), safe="()_'"
+        )
+        saved.append({
+            "title": page_title, "extract": extract[:1800],
+            "source_url": source_url,
+            "source_name": "Genshin Impact Wiki (cộng đồng)",
+            "fetched_at": utc_now(),
+        })
+    return saved
+
+
+@app.post("/learn")
+def learn_online():
+    payload: dict[str, Any] = request.get_json(silent=True) or {}
+    query = payload.get("query")
+    if not isinstance(query, str):
+        return jsonify(error="query must be a string", saved=False), 400
+    query = query.strip()[:120]
+    if len(query) < 2:
+        return jsonify(error="query must contain at least 2 characters", saved=False), 400
+    try:
+        articles = fetch_genshin_knowledge(query)
+        if not articles:
+            return jsonify(query=query, learned=0, saved=True,
+                           message="Không tìm thấy bài phù hợp."), 200
+        with connect_db() as conn:
+            for article in articles:
+                conn.execute(
+                    """INSERT INTO knowledge(title, extract, source_url, source_name, fetched_at)
+                       VALUES (?, ?, ?, ?, ?)
+                       ON CONFLICT(source_url) DO UPDATE SET
+                         title=excluded.title, extract=excluded.extract,
+                         source_name=excluded.source_name, fetched_at=excluded.fetched_at""",
+                    (article["title"], article["extract"], article["source_url"],
+                     article["source_name"], article["fetched_at"]),
+                )
+        return jsonify(query=query, learned=len(articles), articles=articles, saved=True), 200
+    except Exception as error:
+        app.logger.warning("Online knowledge lookup failed: %s", error)
+        return jsonify(error="Không thể tra cứu lúc này. Kiểm tra Internet hoặc thử lại sau.",
+                       saved=False), 502
+
+
+@app.get("/knowledge")
+def knowledge():
+    query = request.args.get("q", "").strip()[:120]
+    try:
+        with connect_db() as conn:
+            if query:
+                rows = conn.execute(
+                    """SELECT title, extract, source_url, source_name, fetched_at
+                       FROM knowledge WHERE title LIKE ? OR extract LIKE ?
+                       ORDER BY fetched_at DESC LIMIT 20""",
+                    (f"%{query}%", f"%{query}%"),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """SELECT title, extract, source_url, source_name, fetched_at
+                       FROM knowledge ORDER BY fetched_at DESC LIMIT 20"""
+                ).fetchall()
+        return jsonify(items=[dict(row) for row in rows], count=len(rows))
+    except sqlite3.Error:
+        app.logger.exception("Could not read knowledge store")
+        return jsonify(error="knowledge database read failed"), 500
 
 
 @app.errorhandler(413)
