@@ -6,13 +6,24 @@ plugins {
 android {
     namespace = "com.example.genshinvision"
     compileSdk = 35
+
     defaultConfig {
         applicationId = "com.example.genshinvision"
         minSdk = 23
-        targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        // Build a compatibility APK for Android 12 (API 31) while retaining
+        // the current compile SDK and dependencies.
+        targetSdk = 32
+        versionCode = 4
+        versionName = "0.3.1"
     }
+
+    buildTypes {
+        getByName("debug") {
+            // Make the debug signing choice explicit for reproducible test builds.
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
