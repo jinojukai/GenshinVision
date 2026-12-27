@@ -29,6 +29,7 @@ object LocalAiClient {
                     .toString()
                 val response = request("/observe", "POST", body)
                 val observationId = JSONObject(response).optInt("id", -1)
+                if (observationId > 0) LearningStore(context).saveLastObservationId(observationId)
                 response
             }
             callback?.invoke(result)
