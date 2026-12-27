@@ -1,39 +1,45 @@
 # GenshinVision
 
-An Android companion prototype for Genshin Impact. It analyzes screenshots selected by the user on-device with ML Kit OCR and provides lightweight gameplay-context hints.
+An Android companion prototype for Genshin Impact. It performs local screen observation with Android MediaProjection, OCR with Google ML Kit, and stores lightweight feedback memory on-device.
 
-## Current features
-- Select a screenshot from the Android photo picker.
-- Recognize visible text locally with Google ML Kit.
-- Detect a few common UI terms and show contextual reminders.
+## Features in this version
+- User-consented screen capture using Android's MediaProjection prompt.
+- Foreground notification while screen observation is active.
+- On-device OCR at a throttled interval; no screenshots are uploaded.
+- Local observation history and helpful/not-helpful feedback counters.
+- Android quick actions that open system Wi-Fi and notification settings.
 - No root required.
-- No game input automation, process modification, memory access, or anti-cheat bypass.
 
-> MVP note: this version uses OCR plus keyword rules. Continuous video understanding and a vision-language model are not implemented yet.
+## Safety and scope
+GenshinVision is read-only with respect to other apps. It does not inject taps, gestures, key presses, or automate gameplay. Android quick actions only open system settings screens; the user performs the actual settings changes. It does not use an AccessibilityService.
+
+## Learning
+The current local memory records observation categories and user feedback. This is adaptive bookkeeping, not model-weight training. The OCR/context engine is a baseline keyword ruleset; a trained on-device vision model is future work.
 
 ## Requirements
 - Android Studio with Android Gradle Plugin 8.7.3 support
 - JDK 17
 - Android SDK Platform 35
-- Android 6.0+ (API 23+)
+- Android 6.0+ (API 23+); Android 14+ requires the platform's MediaProjection foreground-service permission flow
 
 ## Build
 1. Open this repository in Android Studio.
 2. Wait for Gradle Sync.
-3. Connect an Android device or start an emulator.
+3. Connect an Android device.
 4. Press **Run**.
+5. Tap **Bắt đầu quan sát màn hình** and approve Android's screen-sharing prompt.
+6. Tap **Dừng quan sát** to stop.
 
-To build a debug APK, select **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
-The APK is usually at `app/build/outputs/apk/debug/app-debug.apk`.
+Build APK: **Build → Build Bundle(s) / APK(s) → Build APK(s)**.
+The debug APK is usually at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Privacy
-The selected image is processed locally by ML Kit. This prototype does not upload screenshots to a server.
+Screen content is processed locally by ML Kit. Observation text and feedback counters are stored in app-private SharedPreferences. Stop capture at any time from the app or Android's screen-sharing controls.
 
 ## Roadmap
-- Improve OCR context extraction and multilingual UI support.
-- Add opt-in screen-capture analysis that only observes and explains gameplay.
-- Add a local history of recognized objectives and user notes.
-- Add accessibility-friendly summaries.
+- Replace keyword rules with a compact on-device vision-language model.
+- Add structured objective tracking and user-correctable memory.
+- Add optional overlay summaries with explicit user permission.
 
 ## Disclaimer
 GenshinVision is an independent fan-made companion and is not affiliated with HoYoverse.
