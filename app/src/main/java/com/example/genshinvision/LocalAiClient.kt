@@ -76,17 +76,17 @@ object LocalAiClient {
         executor.execute {
             val result = runCatching {
                 val body = JSONObject().put("query", query.take(120)).toString()
-                request("/learn", "POST", body)
+                request("/learn", "POST", body, readTimeoutMs = 20000)
             }
             callback(result)
         }
     }
 
-    private fun request(path: String, method: String, body: String?): String {
+    private fun request(path: String, method: String, body: String?, readTimeoutMs: Int = 5000): String {
         val connection = (URL(BASE_URL + path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = 2500
-            readTimeout = 2500
+            readTimeout = readTimeoutMs
             setRequestProperty("Accept", "application/json")
             if (body != null) {
                 doOutput = true
