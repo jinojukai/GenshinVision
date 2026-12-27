@@ -10,16 +10,13 @@ android {
     defaultConfig {
         applicationId = "com.example.genshinvision"
         minSdk = 23
-        // Build a compatibility APK for Android 12 (API 31) while retaining
-        // the current compile SDK and dependencies.
-        targetSdk = 32
-        versionCode = 4
-        versionName = "0.3.1"
+        targetSdk = 35
+        versionCode = 5
+        versionName = "0.3.2"
     }
 
     buildTypes {
         getByName("debug") {
-            // Make the debug signing choice explicit for reproducible test builds.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
