@@ -77,19 +77,27 @@ class MainActivity : AppCompatActivity() {
                     putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
                 })
             })
-            addView(actionButton("Gợi ý hữu ích") {
-                LearningStore(this@MainActivity).recordFeedback(true)
-                resultText.text = "Đã lưu phản hồi cục bộ."
-            })
-            addView(actionButton("Gợi ý chưa đúng") {
-                LearningStore(this@MainActivity).recordFeedback(false)
-                resultText.text = "Đã lưu phản hồi cục bộ."
-            })
+            addView(actionButton("Gợi ý hữu ích") { sendFeedback(true) })
+            addView(actionButton("Gợi ý chưa đúng") { sendFeedback(false) })
             addView(resultText)
         }
         setContentView(ScrollView(this).apply { addView(content) })
         val last = LearningStore(this).lastObservation()
         if (last.isNotBlank()) resultText.text = "Lần quan sát gần nhất:\n$last"
+    }
+
+    private fun sendFeedback(helpful: Boolean) {
+        LearningStore(this).recordFeedback(helpful)
+        statusText.text = "Đang gửi phản hồi đến Termux..."
+        LocalAiClient.feedback(this, helpful) { response ->
+            runOnUiThread {
+                statusText.text = response.fold(
+                    onSuccess = { "Đã gửi phản hồi đến Termux: $it" },
+                    onFailure = { "Đã lưu phản hồi trên máy; chưa gửi được Termux: ${it.message}" }
+                )
+                resultText.text = LearningStore(this).feedbackSummary()
+            }
+        }
     }
 
     private fun actionButton(label: String, action: () -> Unit) =
@@ -109,7 +117,7 @@ class MainActivity : AppCompatActivity() {
                     LearningStore(this).recordObservation(analysis.category)
                     resultText.text = analysis.message + "\n\nVĂN BẢN NHẬN DIỆN\n" + visionText.text
                     if (visionText.text.isNotBlank()) {
-                        LocalAiClient.observe(analysis.category, visionText.text) { response ->
+                        LocalAiClient.observe(this, analysis.category, visionText.text) { response ->
                             runOnUiThread {
                                 statusText.text = response.fold(
                                     onSuccess = { "Đã gửi OCR đến Termux: $it" },

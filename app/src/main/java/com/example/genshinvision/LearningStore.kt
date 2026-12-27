@@ -26,6 +26,12 @@ class LearningStore(context: Context) {
 
     fun lastObservation(): String = prefs.getString("last_observation", "") ?: ""
 
+    fun saveLastObservationId(id: Int) {
+        if (id > 0) prefs.edit().putInt("last_termux_observation_id", id).apply()
+    }
+
+    fun lastObservationId(): Int = prefs.getInt("last_termux_observation_id", -1)
+
     fun feedbackSummary(): String {
         val yes = prefs.getInt("feedback_helpful", 0)
         val no = prefs.getInt("feedback_not_helpful", 0)

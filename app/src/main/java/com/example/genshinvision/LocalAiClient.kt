@@ -1,5 +1,6 @@
 package com.example.genshinvision
 
+import android.content.Context
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -14,16 +15,47 @@ object LocalAiClient {
         executor.execute { callback(runCatching { request("/health", "GET", null) }) }
     }
 
-    fun observe(category: String, content: String, callback: ((Result<String>) -> Unit)? = null) {
+    fun observe(
+        context: Context,
+        category: String,
+        content: String,
+        callback: ((Result<String>) -> Unit)? = null
+    ) {
         executor.execute {
             val result = runCatching {
                 val body = JSONObject()
                     .put("category", category.take(80))
                     .put("content", content.take(3000))
                     .toString()
-                request("/observe", "POST", body)
+                val response = request("/observe", "POST", body)
+                val observationId = JSONObject(response).optInt("id", -1)
+                if (observationId > 0) {
+                    LearningStore(context).saveLastObservationId(observationId)
+                }
+                response
             }
             callback?.invoke(result)
+        }
+    }
+
+    fun feedback(
+        context: Context,
+        helpful: Boolean,
+        callback: (Result<String>) -> Unit
+    ) {
+        executor.execute {
+            val result = runCatching {
+                val observationId = LearningStore(context).lastObservationId()
+                check(observationId > 0) {
+                    "Chưa có quan sát nào từ Termux để gắn phản hồi. Hãy quan sát màn hình trước."
+                }
+                val body = JSONObject()
+                    .put("observation_id", observationId)
+                    .put("helpful", helpful)
+                    .toString()
+                request("/feedback", "POST", body)
+            }
+            callback(result)
         }
     }
 

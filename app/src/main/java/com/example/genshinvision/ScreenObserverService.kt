@@ -66,13 +66,18 @@ class ScreenObserverService : Service() {
     private fun beginCapture(resultCode: Int, data: Intent) {
         try {
             val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            projection = manager.getMediaProjection(resultCode, data)
+            val activeProjection = manager.getMediaProjection(resultCode, data)
+            projection = activeProjection
+
             val metrics = DisplayMetrics()
             @Suppress("DEPRECATION")
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealMetrics(metrics)
+
             worker = HandlerThread("GenshinVisionObserver").also { it.start() }
             val handler = Handler(worker!!.looper)
-            imageReader = ImageReader.newInstance(metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2)
+            imageReader = ImageReader.newInstance(
+                metrics.widthPixels, metrics.heightPixels, PixelFormat.RGBA_8888, 2
+            )
             imageReader?.setOnImageAvailableListener({ reader ->
                 val now = System.currentTimeMillis()
                 if (now - lastFrameAt < 2500L) {
@@ -92,7 +97,7 @@ class ScreenObserverService : Service() {
                             if (text.isNotBlank() && text != lastSentText && sentAt - lastSentAt >= 8000L) {
                                 lastSentText = text
                                 lastSentAt = sentAt
-                                LocalAiClient.observe(analysis.category, text)
+                                LocalAiClient.observe(this, analysis.category, text)
                             }
                         }
                         .addOnCompleteListener { frame.close() }
@@ -100,30 +105,42 @@ class ScreenObserverService : Service() {
                     frame.close()
                 }
             }, handler)
-            virtualDisplay = projection?.createVirtualDisplay(
-                "GenshinVisionCapture", metrics.widthPixels, metrics.heightPixels, metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, imageReader?.surface, null, handler
-            )
-            projection?.registerCallback(object : MediaProjection.Callback() {
+
+            // Android 14+ requires a callback to be registered before creating the virtual display.
+            activeProjection.registerCallback(object : MediaProjection.Callback() {
                 override fun onStop() {
-                    stopCapture()
+                    stopCapture(stopProjection = false)
                     stopSelf()
                 }
             }, handler)
+
+            virtualDisplay = activeProjection.createVirtualDisplay(
+                "GenshinVisionCapture",
+                metrics.widthPixels,
+                metrics.heightPixels,
+                metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                imageReader?.surface,
+                null,
+                handler
+            )
         } catch (_: Exception) {
             stopCapture()
             stopSelf()
         }
     }
 
-    private fun stopCapture() {
+    private fun stopCapture(stopProjection: Boolean = true) {
         virtualDisplay?.release()
         virtualDisplay = null
         imageReader?.setOnImageAvailableListener(null, null)
         imageReader?.close()
         imageReader = null
-        projection?.stop()
+
+        val oldProjection = projection
         projection = null
+        if (stopProjection) oldProjection?.stop()
+
         worker?.quitSafely()
         worker = null
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
@@ -132,7 +149,9 @@ class ScreenObserverService : Service() {
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= 26) {
-            val channel = NotificationChannel(CHANNEL_ID, "GenshinVision screen observer", NotificationManager.IMPORTANCE_LOW)
+            val channel = NotificationChannel(
+                CHANNEL_ID, "GenshinVision screen observer", NotificationManager.IMPORTANCE_LOW
+            )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
     }
