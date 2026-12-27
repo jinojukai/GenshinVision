@@ -2,6 +2,7 @@ package com.example.genshinvision
 
 import android.Manifest
 import android.content.Intent
+import android.text.InputType
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
@@ -9,10 +10,12 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -75,6 +78,7 @@ class MainActivity : AppCompatActivity() {
                 statusText.text = "Đã gửi yêu cầu dừng quan sát."
             })
             addView(actionButton("Phân tích ảnh chụp") { imagePicker.launch("image/*") })
+            addView(actionButton("Học kiến thức Genshin online") { showOnlineLearningDialog() })
             addView(actionButton("Mở cài đặt Wi-Fi Android") {
                 startActivity(Intent(Settings.ACTION_WIFI_SETTINGS))
             })
@@ -92,6 +96,42 @@ class MainActivity : AppCompatActivity() {
         LearningStore(this).lastObservation().takeIf { it.isNotBlank() }?.let {
             resultText.text = "Lần quan sát gần nhất:\n$it"
         }
+    }
+
+
+    private fun showOnlineLearningDialog() {
+        val queryInput = EditText(this).apply {
+            hint = "Ví dụ: phản ứng nguyên tố, Nahida, La Hoàn"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setSingleLine(true)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Tìm hiểu kiến thức Genshin")
+            .setMessage("Nhập chủ đề để tra cứu và lưu trích đoạn cùng nguồn vào bộ nhớ Termux.")
+            .setView(queryInput)
+            .setNegativeButton("Hủy", null)
+            .setPositiveButton("Tra cứu") { _, _ ->
+                val query = queryInput.text.toString().trim()
+                if (query.length < 2) {
+                    statusText.text = "Hãy nhập chủ đề dài ít nhất 2 ký tự."
+                } else {
+                    statusText.text = "Đang tra cứu Internet và lưu bộ nhớ..."
+                    LocalAiClient.learnOnline(query) { response ->
+                        runOnUiThread {
+                            response.fold(
+                                onSuccess = {
+                                    statusText.text = "Đã tra cứu xong. Kiến thức đã được lưu trong Termux."
+                                    resultText.text = it
+                                },
+                                onFailure = {
+                                    statusText.text = "Chưa tra cứu được: ${it.message}"
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            .show()
     }
 
     private fun requestNotificationPermissionIfNeeded() {
