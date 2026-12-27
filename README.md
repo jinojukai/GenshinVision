@@ -3,11 +3,18 @@
 Android companion prototype. Screen observation uses Android MediaProjection, OCR uses Google ML Kit, and lightweight feedback memory stays on-device.
 
 ## Features
-- User-consented MediaProjection screen capture and foreground notification.
+- User-consented MediaProjection screen capture with Android's system consent prompt and foreground notification.
 - On-device OCR and local observation memory.
 - Optional connection to a Flask Local AI Engine running in Termux on the same phone.
-- OCR text (not screenshots) is sent to Termux at 127.0.0.1:8765.
-- Shortcuts to Android Accessibility, overlay-permission, Wi-Fi, and app-notification settings.
+- OCR text (not screenshots) is sent to Termux at 127.0.0.1:8765 when the user invokes the OCR/observation feature.
+- Shortcuts to Android Wi-Fi and app-notification settings.
+
+## Permissions and platform behavior
+The current Android manifest declares only:
+- `INTERNET` for the loopback Termux connection.
+- `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PROJECTION` for the user-started screen observation service.
+
+The app does not declare an Accessibility service, overlay permission, contacts, SMS, location, camera, microphone, or broad storage permission. MediaProjection still requires the Android system consent prompt. The app does not automate taps, gestures, typing, or gameplay.
 
 ## Termux Local AI connection
 
@@ -19,7 +26,7 @@ pkg install python
 python -m pip install --upgrade pip
 python -m pip install Flask
 python engine.py
-``
+```
 
 The engine creates `memory.db` beside `engine.py` automatically. Keep the Termux session running, then open GenshinVision and tap **Kiểm tra kết nối Termux AI**.
 
@@ -41,23 +48,18 @@ curl http://127.0.0.1:8765/memory
 
 The Android app permits cleartext traffic only to 127.0.0.1. The engine binds to loopback and is not exposed to the LAN or internet. The Flask development server is intended for local testing only.
 
-## Accessibility scope
-The AccessibilityService is deliberately read-only. It receives window-state-change events only while Android Settings (com.android.settings) or GenshinVision is foregrounded. It cannot retrieve window content, inspect text, click, type, perform gestures, or control other apps. Accessibility is a powerful permission; enable it only if you understand this limited behavior.
-
-No Accessibility automation is used in Genshin Impact. The overlay-permission shortcut only opens Android's permission screen; this version does not draw an overlay.
-
 ## Learning and privacy
-Local memory records observation categories and helpful/not-helpful feedback. This is bookkeeping, not model-weight training. OCR runs on-device; only recognized text is sent to the local Termux process. Screenshots are not uploaded. The SQLite database contains recognized text, so protect the phone and delete `memory.db` if you want to clear the local history.
+Local memory records observation categories and helpful/not-helpful feedback. This is bookkeeping, not model-weight training. OCR runs on-device; only recognized text is sent to the local Termux process when the feature is used. Screenshots are not uploaded. The SQLite database contains recognized text, so protect the phone and delete `memory.db` if you want to clear the local history. Android backup is disabled for this app.
 
 ## Download APK
 
-- Latest APK: https://github.com/jinojukai/GenshinVision/releases/latest/download/app-debug.apk
+- Latest debug APK: https://github.com/jinojukai/GenshinVision/releases/latest/download/app-debug.apk
 - All builds: https://github.com/jinojukai/GenshinVision/releases
 - Vietnamese download page source: [docs/index.html](docs/index.html)
 
-GitHub Actions now publishes the debug APK as a GitHub Release after a successful build. To publish the static download page with GitHub Pages, open **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/docs**, then save. The page will be available at https://jinojukai.github.io/GenshinVision/ after Pages is enabled.
+GitHub Actions publishes a debug APK and its SHA-256 checksum after a successful build. To publish the static download page with GitHub Pages, open **Settings → Pages**, choose **Deploy from a branch**, select **main** and **/docs**, then save. The page will be available at https://jinojukai.github.io/GenshinVision/ after Pages is enabled.
 
-These are debug/testing builds, not stable production releases. Do not disable Android security protections to install them.
+These are debug/testing builds, not stable production releases. A successful build or checksum does not mean Google Play Protect has approved the app. Do not disable Android security protections to install it.
 
 ## Build
 Use Android Studio, JDK 17, and Android SDK 35. Open the project, sync Gradle, and run the `assembleDebug` Gradle task. The debug APK is written under `app/build/outputs/apk/debug/`.
